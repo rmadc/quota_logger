@@ -2,6 +2,10 @@
 
 A Windows background collector and side-by-side history viewer for Codex and Claude Code quota usage. It records samples in a local SQLite database and shows 5-hour and weekly usage, reset times and pace colors.
 
+![The history viewer: Codex and Claude Code quota samples side by side, with estimated time to the limit](docs/images/quota-history.png)
+
+![The config console: install, start, stop and restart the background logger](docs/images/quota-config.png)
+
 ## Requirements
 
 - Windows with PowerShell and Task Scheduler, and Python 3.11 or newer for building from source. The installed executables do not need Python.
