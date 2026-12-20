@@ -35,6 +35,8 @@ To update, build the new release, stop the collector in Config, close both apps,
 
 From the repository root, use `py -3 -m quota_logger.history --follow` or `py -3 -m quota_logger.config`. The PowerShell launchers `quota_history.ps1` and `quota_config.ps1` provide shortcuts. Config manages the user's scheduled task; its source-mode task uses the current Python installation.
 
+In Config, choose **History limit** to set the number of quota changes shown for each provider (default 100). Reopen History to apply it. For a one-off override use `quota_history.ps1 -N 40` or `py -3 -m quota_logger.history --count 40`. The setting is stored in `%LOCALAPPDATA%\Quota Logger\settings.json`; the database retains the complete history.
+
 The database stores quota responses and history, which may be personal. Credential files are read locally and are not copied into the database. The service responses themselves are retained as `raw_json`.
 
 ## Database and migration

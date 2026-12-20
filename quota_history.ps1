@@ -1,5 +1,5 @@
 param(
-    [int]$N = 100,
+    [int]$N,
     [switch]$Follow,
     [switch]$Errors,
     [switch]$NoColor,
@@ -15,7 +15,7 @@ Usage:
   .\quota_history.ps1 [-N <count>] [-Follow] [-Errors] [-NoColor] [-Database <path>]
 
 Options:
-  -N <count>      Number of most recent samples shown initially (default: 100).
+  -N <count>      Number of quota changes per provider (default: Config setting).
   -Follow         Keep appending samples. Press Ctrl+C to stop.
   -Errors         Include failed polls.
   -NoColor        Disable quota colors.
@@ -30,7 +30,8 @@ Examples:
 }
 
 $Host.UI.RawUI.WindowTitle = 'QUOTA LOGGER HISTORY'
-$scriptArgs = @('-m', 'quota_logger.history', "$N")
+$scriptArgs = @('-m', 'quota_logger.history')
+if ($PSBoundParameters.ContainsKey('N')) { $scriptArgs += @('--count', "$N") }
 if ($Follow) { $scriptArgs += '--follow' }
 if ($Errors) { $scriptArgs += '--errors' }
 if ($NoColor) { $scriptArgs += '--no-color' }

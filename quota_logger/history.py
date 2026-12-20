@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass, field
 
 from .collector import DEFAULT_DATABASE
+from . import settings
 from .display import (ansi_color, date_separator, fit_console_width, five_hour_pressure, local_time,
                       quota_pressure, reset_countdown, weekly_pressure)
 
@@ -331,62 +332,18 @@ def _paired(left, right, widths):
 
 
 def _aligned_rows(panes, widths):
-    count = min(map(len, panes))
-    if not count:
-        return []
-    return [_paired(left, right, widths)
-            for left, right in zip(panes[0][-count:], panes[1][-count:])]
+    """Bottom-align independent histories without dropping older rows."""
+    count = max(map(len, panes), default=0)
+    padded = [[""] * (count - len(pane)) + pane for pane in panes]
+    return [_paired(left, right, widths) for left, right in zip(*padded)]
 
 
-def _update_rows(previous, current):
-    """Rewrite only the changed suffix in the normal console scrollback buffer."""
-    first = 0
-    while first < min(len(previous), len(current)) and previous[first] == current[first]:
-        first += 1
-    if first == len(current) == len(previous):
-        return
-    if not sys.stdout.isatty():
-        print("\n".join(current), flush=True)
-        return
-    sys.stdout.flush()
-    if os.name == "nt":
-        import ctypes
-        from ctypes import wintypes
-
-        class Coord(ctypes.Structure):
-            _fields_ = [("x", wintypes.SHORT), ("y", wintypes.SHORT)]
-
-        class Rect(ctypes.Structure):
-            _fields_ = [("left", wintypes.SHORT), ("top", wintypes.SHORT),
-                        ("right", wintypes.SHORT), ("bottom", wintypes.SHORT)]
-
-        class Info(ctypes.Structure):
-            _fields_ = [("size", Coord), ("cursor", Coord),
-                        ("attributes", wintypes.WORD), ("window", Rect),
-                        ("maximum", Coord)]
-
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.GetStdHandle.restype = wintypes.HANDLE
-        handle = kernel.GetStdHandle(-11)
-        kernel.GetConsoleScreenBufferInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Info)]
-        kernel.SetConsoleCursorPosition.argtypes = [wintypes.HANDLE, Coord]
-        info = Info()
-        if not kernel.GetConsoleScreenBufferInfo(handle, ctypes.byref(info)):
-            raise OSError("Cannot read History console position")
-        target = info.cursor.y - len(previous) + first
-        if target < 0:
-            # The oldest rows have fallen out of the console buffer.
-            first -= target
-            target = 0
-        if not kernel.SetConsoleCursorPosition(handle, Coord(0, target)):
-            raise OSError("Cannot position History console cursor")
-    else:
-        sys.stdout.write(f"\x1b[{len(previous) - first}F")
-    surplus = max(0, len(previous) - len(current))
-    tail = current[first:] + [" " * _visible_width(previous[0])] * surplus
-    sys.stdout.write("\n".join(tail) + "\n")
-    if surplus:
-        sys.stdout.write(f"\x1b[{surplus}F")
+def _redraw_paired(database_line, providers, panes, widths):
+    """Clear stale scrollback and redraw the current bounded history."""
+    if sys.stdout.isatty():
+        sys.stdout.write("\x1b[3J\x1b[2J\x1b[H")
+    print(database_line)
+    print_paired(providers, panes, widths)
     sys.stdout.flush()
 
 
@@ -394,12 +351,12 @@ def print_paired(providers, panes, widths):
     print(_paired(providers[0][2].upper(), providers[1][2].upper(), widths))
     print(_paired(pane_header(providers[0][3])[0], pane_header(providers[1][3])[0], widths))
     print("-" * widths[0] + "-+-" + "-" * widths[1])
-    count = min(map(len, panes))
-    if not count:
+    rows = _aligned_rows(panes, widths)
+    if not rows:
         print("No quota history changes yet.")
         return
-    for left, right in zip(panes[0][-count:], panes[1][-count:]):
-        print(_paired(left, right, widths))
+    for row in rows:
+        print(row)
 
 
 def display_database_path(path: pathlib.Path) -> str:
@@ -434,7 +391,7 @@ def main(argv=None):
                         help="Show failed retrievals (enabled by default)")
     parser.add_argument("--no-color", action="store_true")
     args = parser.parse_args(argv)
-    limit = args.count if args.count is not None else (args.sample_count or 100)
+    limit = args.count if args.count is not None else (args.sample_count if args.sample_count is not None else settings.history_count())
     if limit < 1:
         parser.error("N must be positive")
     ensure_legend_encoding()
@@ -488,7 +445,6 @@ def main(argv=None):
                     print(line)
         if not args.follow:
             return 0
-        previous_rows = _aligned_rows(panes, widths) if len(providers) == 2 else []
         while True:
             time.sleep(2)
             conn.execute("BEGIN")
@@ -520,9 +476,7 @@ def main(argv=None):
                                            providers[index][3], color, history_samples)
                 changed = True
             if changed and len(providers) == 2:
-                rows = _aligned_rows(panes, widths)
-                _update_rows(previous_rows, rows)
-                previous_rows = rows
+                _redraw_paired(database_line, providers, panes, widths)
     except KeyboardInterrupt:
         print("\nStopped.")
     finally:

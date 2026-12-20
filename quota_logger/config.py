@@ -14,7 +14,7 @@ from ctypes import wintypes
 from .collector import DEFAULT_DATABASE
 from .display import local_time
 from .history import connect_readonly, display_database_path
-from . import task_manager
+from . import settings, task_manager
 
 
 _ANSI = False
@@ -186,17 +186,29 @@ def app_main(argv: list[str] | None = None) -> int:
         say("\n" + "=" * 66, "muted")
         banner()
         show_status(args.db)
-        say("\n[I]nstall/update  [S]tart  St[o]p  [R]estart  [U]ninstall  [Q]uit", "title")
+        say(f"History changes per provider: {settings.history_count()}", "accent")
+        say("\n[I]nstall/update  [S]tart  St[o]p  [R]estart  [U]ninstall", "title")
+        say("[H]istory limit  [Q]uit", "title")
         choice = input(paint("  What shall we do? > ", "accent")).strip().lower()
         if choice in {"q", "quit", ""}:
             return 0
+        if choice in {"h", "history"}:
+            value = input(paint("  Changes per provider (positive number; blank cancels) > ", "accent")).strip()
+            if not value:
+                continue
+            try:
+                settings.save_history_count(int(value))
+                say("History limit saved. Reopen History to apply it.", "good")
+            except (ValueError, OSError) as exc:
+                say(f"Could not save History limit: {exc}", "bad")
+            continue
         action = {
             "i": "install", "install": "install", "s": "start", "start": "start",
             "o": "stop", "stop": "stop", "r": "restart", "restart": "restart",
             "u": "uninstall", "uninstall": "uninstall",
         }.get(choice)
         if not action:
-            say("Choose install, start, stop, restart, uninstall, or quit.", "warn")
+            say("Choose install, start, stop, restart, uninstall, history limit, or quit.", "warn")
             continue
         if action in {"install", "uninstall"}:
             answer = input(paint(f"Confirm {action} the unified task? [y/N] ", "warn"))

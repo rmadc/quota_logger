@@ -7,7 +7,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from quota_logger import config, history, task_manager
+from quota_logger import config, history, settings, task_manager
 from quota_logger.database import open_database, record_sample
 from quota_logger.display import date_separator, pressure_rgb
 from quota_logger.models import QuotaWindow
@@ -60,6 +60,88 @@ class HistoryUiTests(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_alignment_preserves_both_panes_with_different_line_counts(self):
+        rows = history._aligned_rows(
+            [["old-left", "mid-left", "new-left"], ["new-right"]], [12, 12])
+        self.assertEqual(len(rows), 3)
+        self.assertIn("old-left", rows[0])
+        self.assertIn("mid-left", rows[1])
+        self.assertIn("new-left", rows[2])
+        self.assertIn("new-right", rows[2])
+        self.assertTrue(all(" | " in row and row.strip() for row in rows))
+
+    def test_follow_redraws_only_latest_changes_from_both_providers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = pathlib.Path(temp) / "history.sqlite3"
+            conn = open_database(path)
+            def add(provider, minute, value):
+                record_sample(conn, provider, provider.title(),
+                              f"2026-11-14T10:{minute:02d}:00Z",
+                              windows=[QuotaWindow("five_hour", "5h", value, FIVE_RESET, 18_000)])
+            try:
+                for provider in ("codex", "claude"):
+                    add(provider, 0, 0)
+                    add(provider, 1, 1)
+                updates = iter([(p, n, n) for p in ("codex", "claude")
+                                for n in range(2, 6)])
+                rendered = []
+                def advance(_seconds):
+                    try:
+                        add(*next(updates))
+                    except StopIteration:
+                        raise KeyboardInterrupt
+                def capture(_database_line, _providers, panes, widths):
+                    rendered.append(history._aligned_rows(panes, widths))
+                with mock.patch.object(history.time, "sleep", side_effect=advance), \
+                     mock.patch.object(history, "_redraw_paired", side_effect=capture), \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(history.main(["--db", str(path), "--count", "2", "--follow"]), 0)
+                uneven = rendered[3]
+                self.assertTrue(any(history.local_time("2026-11-14T10:04:00Z") in row for row in uneven))
+                self.assertTrue(any(history.local_time("2026-11-14T10:05:00Z") in row for row in uneven))
+                self.assertFalse(any(history.local_time("2026-11-14T10:00:00Z") in row.split(" | ")[0]
+                                     for row in uneven))
+                self.assertTrue(all(" | " in row for row in rendered[-1]))
+            finally:
+                conn.close()
+
+    def test_history_settings_default_save_and_validate(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = pathlib.Path(temp) / "settings.json"
+            self.assertEqual(settings.history_count(path), 100)
+            settings.save_history_count(45, path)
+            self.assertEqual(settings.history_count(path), 45)
+            with self.assertRaises(ValueError):
+                settings.save_history_count(0, path)
+            path.write_text("invalid", encoding="utf-8")
+            self.assertEqual(settings.history_count(path), 100)
+
+    def test_saved_history_count_and_explicit_override(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = pathlib.Path(temp) / "history.sqlite3"
+            conn = open_database(path)
+            try:
+                record_sample(conn, "codex", "Codex", "2026-11-14T10:00:00Z",
+                              windows=[QuotaWindow("five_hour", "5h", 1, FIVE_RESET, 18_000)])
+            finally:
+                conn.close()
+            with mock.patch.object(settings, "history_count", return_value=42), \
+                 mock.patch.object(history, "recent_provider_samples",
+                                   wraps=history.recent_provider_samples) as recent, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(history.main(["--db", str(path)]), 0)
+                self.assertEqual(recent.call_args.args[2], 42)
+                self.assertEqual(history.main(["--db", str(path), "--count", "7"]), 0)
+                self.assertEqual(recent.call_args.args[2], 7)
+
+    def test_redraw_clears_scrollback_for_terminal(self):
+        stream = io.StringIO()
+        with mock.patch.object(stream, "isatty", return_value=True), \
+             contextlib.redirect_stdout(stream), \
+             mock.patch.object(history, "print_paired"):
+            history._redraw_paired("Database", [], [], [])
+        self.assertTrue(stream.getvalue().startswith("\x1b[3J\x1b[2J\x1b[HDatabase"))
+
     def test_errors_are_hidden_by_default_and_can_be_included(self):
         with tempfile.TemporaryDirectory() as temp:
             conn = open_database(pathlib.Path(temp) / "history.sqlite3")
@@ -86,6 +168,16 @@ class HistoryUiTests(unittest.TestCase):
 
 
 class ConfigAndTaskUiTests(unittest.TestCase):
+    def test_config_saves_one_history_limit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = pathlib.Path(temp) / "settings.json"
+            with mock.patch.object(settings, "SETTINGS_FILE", path), \
+                 mock.patch.object(config.task_manager, "status", return_value="Running"), \
+                 mock.patch("builtins.input", side_effect=["h", "42", "q"]), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(config.app_main(["--db", str(path.parent / "missing.db")]), 0)
+                self.assertEqual(settings.history_count(), 42)
+
     def test_config_status_reads_latest_sample_per_provider(self):
         with tempfile.TemporaryDirectory() as temp:
             path = pathlib.Path(temp) / "history.sqlite3"
