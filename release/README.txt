@@ -33,5 +33,11 @@ when you choose to configure collection. Config asks before installing or
 removing the per-user logon task. The collector reads the current user's
 Codex or Claude Code credentials; credentials are not included in this package.
 
+The build refuses uncommitted changes and writes build-manifest.json with the
+commit and a SHA-256 hash of every payload file. The installer compares the
+installed files with it, copies it next to the apps and adds a line to:
+
+  %LOCALAPPDATA%\Quota Logger\installs.log
+
 The history database is never included in the package or overwritten by the
 installer. Existing provider databases are not removed.

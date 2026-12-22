@@ -25,7 +25,7 @@ py -3 -m venv .venv
 .\release\install.cmd
 ```
 
-If PowerShell blocks the build script, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\build-release.ps1` instead. The build places its files in `release\payload`; the installer copies them to `%LOCALAPPDATA%\Programs\Quota Logger` and creates **Quota Logger Config** and **Quota Logger History** Start Menu shortcuts.
+If PowerShell blocks the build script, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\build-release.ps1` instead. The build needs committed files and records the commit and file hashes in `build-manifest.json`; the installer checks the installed copy against it and logs the install in `%LOCALAPPDATA%\Quota Logger\installs.log`. The build places its files in `release\payload`; the installer copies them to `%LOCALAPPDATA%\Programs\Quota Logger` and creates **Quota Logger Config** and **Quota Logger History** Start Menu shortcuts.
 
 Open **Quota Logger Config**, choose the option to install the background task, and then start it. The per-user task starts the collector at logon. Open **Quota Logger History** to follow changes. Each provider's newest unresolved retrieval error appears until a successful reading replaces it. History suppresses repeated unchanged percentages.
 
