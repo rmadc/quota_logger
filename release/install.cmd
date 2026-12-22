@@ -1,5 +1,7 @@
 @echo off
-setlocal
+setlocal
+rem Windows PowerShell must not inherit PowerShell 7's module path.
+set "PSModulePath="
 color 0B
 set "APP=Quota Logger"
 set "SOURCE=%~dp0payload"
