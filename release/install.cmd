@@ -56,80 +56,26 @@ if errorlevel 2 (
 
 if not exist "%PROGRAMS%" (
   mkdir "%PROGRAMS%"
-  if errorlevel 1 goto :verify_failed
-color 0C
-echo.
-echo   The installed files do not match the build. Build again, then run
-echo   install.cmd again.
-echo.
-pause
-exit /b 1
-
-:copy_failed
+  if errorlevel 1 goto :copy_failed
 )
 if not exist "%DATA%" (
   mkdir "%DATA%"
-  if errorlevel 1 goto :verify_failed
-color 0C
-echo.
-echo   The installed files do not match the build. Build again, then run
-echo   install.cmd again.
-echo.
-pause
-exit /b 1
-
-:copy_failed
+  if errorlevel 1 goto :copy_failed
 )
 
 color 0B
 echo   [1/3] Updating Config...
 copy /Y "%SOURCE%\Quota Logger Config.exe" "%PROGRAMS%\Quota Logger Config.exe" >nul
-if errorlevel 1 goto :verify_failed
-color 0C
-echo.
-echo   The installed files do not match the build. Build again, then run
-echo   install.cmd again.
-echo.
-pause
-exit /b 1
-
-:copy_failed
+if errorlevel 1 goto :copy_failed
 echo   [2/3] Updating History...
 copy /Y "%SOURCE%\Quota Logger History.exe" "%PROGRAMS%\Quota Logger History.exe" >nul
-if errorlevel 1 goto :verify_failed
-color 0C
-echo.
-echo   The installed files do not match the build. Build again, then run
-echo   install.cmd again.
-echo.
-pause
-exit /b 1
-
-:copy_failed
+if errorlevel 1 goto :copy_failed
 echo   [3/3] Updating the quiet collector...
 if not exist "%PROGRAMS%\quota-logger-internal" mkdir "%PROGRAMS%\quota-logger-internal"
 robocopy "%SOURCE%\quota-logger-internal" "%PROGRAMS%\quota-logger-internal" /MIR /R:1 /W:1 /NFL /NDL /NJH /NJS /NC /NS /NP >nul
-if errorlevel 8 goto :verify_failed
-color 0C
-echo.
-echo   The installed files do not match the build. Build again, then run
-echo   install.cmd again.
-echo.
-pause
-exit /b 1
-
-:copy_failed
+if errorlevel 8 goto :copy_failed
 copy /Y "%SOURCE%\quota-logger.exe" "%PROGRAMS%\quota-logger.exe" >nul
-if errorlevel 1 goto :verify_failed
-color 0C
-echo.
-echo   The installed files do not match the build. Build again, then run
-echo   install.cmd again.
-echo.
-pause
-exit /b 1
-
-:copy_failed
+if errorlevel 1 goto :copy_failed
 
 echo   Checking the installed files...
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0record-install.ps1" -Source "%SOURCE%" -Target "%PROGRAMS%" -Log "%DATA%\installs.log"
