@@ -24,6 +24,13 @@ if ($LASTEXITCODE -ne 0) {
     throw 'PyInstaller is unavailable. Install requirements-build.txt or pass -Python with a Python that has PyInstaller installed.'
 }
 
+# The manifest names the commit, so the build must come from committed files only.
+$dirty = & git -C $root status --porcelain
+if ($LASTEXITCODE -ne 0) { throw 'git status failed; build from a Git checkout.' }
+if ($dirty) { throw "Commit or stash these changes before building:`n$($dirty -join "`n")" }
+$commit = & git -C $root rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw 'Could not read the current commit.' }
+
 New-Item -ItemType Directory -Force -Path $payload,$work,$spec | Out-Null
 $distFull = [IO.Path]::GetFullPath($dist)
 $expectedPrefix = [IO.Path]::GetFullPath($build).TrimEnd('\') + '\'
@@ -67,4 +74,19 @@ if (Test-Path -LiteralPath $payloadRuntime) {
     Remove-Item -LiteralPath $payloadRuntime -Recurse -Force
 }
 Copy-Item -LiteralPath $runtimeDir -Destination $payloadRuntime -Recurse -Force
-Write-Host "Release payload built in $payload"
+$manifestPath = Join-Path $payload 'build-manifest.json'
+if (Test-Path -LiteralPath $manifestPath) { Remove-Item -LiteralPath $manifestPath -Force }
+$prefix = [IO.Path]::GetFullPath($payload).TrimEnd('\') + '\'
+$files = @(Get-ChildItem -LiteralPath $payload -Recurse -File | Sort-Object FullName | ForEach-Object {
+    [ordered]@{
+        path = $_.FullName.Substring($prefix.Length)
+        sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+    }
+})
+$manifest = [ordered]@{
+    commit = $commit
+    builtUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    files = $files
+}
+$manifest | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $manifestPath -Encoding utf8
+Write-Host "Release payload built in $payload from commit $commit"

@@ -24,6 +24,14 @@ for %%F in ("Quota Logger Config.exe" "Quota Logger History.exe" "quota-logger.e
     exit /b 1
   )
 )
+if not exist "%SOURCE%\build-manifest.json" (
+  color 0C
+  echo Missing build manifest: "%SOURCE%\build-manifest.json"
+  echo Run ..\build-release.ps1 to build the release payload.
+  echo.
+  pause
+  exit /b 1
+)
 if not exist "%SOURCE%\quota-logger-internal" (
   color 0C
   echo Missing collector runtime folder: "%SOURCE%\quota-logger-internal"
@@ -48,26 +56,84 @@ if errorlevel 2 (
 
 if not exist "%PROGRAMS%" (
   mkdir "%PROGRAMS%"
-  if errorlevel 1 goto :copy_failed
+  if errorlevel 1 goto :verify_failed
+color 0C
+echo.
+echo   The installed files do not match the build. Build again, then run
+echo   install.cmd again.
+echo.
+pause
+exit /b 1
+
+:copy_failed
 )
 if not exist "%DATA%" (
   mkdir "%DATA%"
-  if errorlevel 1 goto :copy_failed
+  if errorlevel 1 goto :verify_failed
+color 0C
+echo.
+echo   The installed files do not match the build. Build again, then run
+echo   install.cmd again.
+echo.
+pause
+exit /b 1
+
+:copy_failed
 )
 
 color 0B
 echo   [1/3] Updating Config...
 copy /Y "%SOURCE%\Quota Logger Config.exe" "%PROGRAMS%\Quota Logger Config.exe" >nul
-if errorlevel 1 goto :copy_failed
+if errorlevel 1 goto :verify_failed
+color 0C
+echo.
+echo   The installed files do not match the build. Build again, then run
+echo   install.cmd again.
+echo.
+pause
+exit /b 1
+
+:copy_failed
 echo   [2/3] Updating History...
 copy /Y "%SOURCE%\Quota Logger History.exe" "%PROGRAMS%\Quota Logger History.exe" >nul
-if errorlevel 1 goto :copy_failed
+if errorlevel 1 goto :verify_failed
+color 0C
+echo.
+echo   The installed files do not match the build. Build again, then run
+echo   install.cmd again.
+echo.
+pause
+exit /b 1
+
+:copy_failed
 echo   [3/3] Updating the quiet collector...
 if not exist "%PROGRAMS%\quota-logger-internal" mkdir "%PROGRAMS%\quota-logger-internal"
 robocopy "%SOURCE%\quota-logger-internal" "%PROGRAMS%\quota-logger-internal" /MIR /R:1 /W:1 /NFL /NDL /NJH /NJS /NC /NS /NP >nul
-if errorlevel 8 goto :copy_failed
+if errorlevel 8 goto :verify_failed
+color 0C
+echo.
+echo   The installed files do not match the build. Build again, then run
+echo   install.cmd again.
+echo.
+pause
+exit /b 1
+
+:copy_failed
 copy /Y "%SOURCE%\quota-logger.exe" "%PROGRAMS%\quota-logger.exe" >nul
-if errorlevel 1 goto :copy_failed
+if errorlevel 1 goto :verify_failed
+color 0C
+echo.
+echo   The installed files do not match the build. Build again, then run
+echo   install.cmd again.
+echo.
+pause
+exit /b 1
+
+:copy_failed
+
+echo   Checking the installed files...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0record-install.ps1" -Source "%SOURCE%" -Target "%PROGRAMS%" -Log "%DATA%\installs.log"
+if errorlevel 1 goto :verify_failed
 
 echo   Making Start Menu shortcuts...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$p=[Environment]::GetFolderPath('Programs'); $w=New-Object -ComObject WScript.Shell; foreach($n in @('Config','History')){$name='Quota Logger '+$n;$file=$name+'.exe';$s=$w.CreateShortcut((Join-Path $p ($name+'.lnk')));$s.TargetPath=Join-Path $env:LOCALAPPDATA ('Programs\Quota Logger\'+$file);$s.WorkingDirectory=Join-Path $env:LOCALAPPDATA 'Programs\Quota Logger';$s.IconLocation=$s.TargetPath+',0';$s.Save()}"
@@ -87,6 +153,15 @@ if not exist "%USERPROFILE%\.claude\.credentials.json" echo   Note: Claude colle
 echo.
 pause
 exit /b 0
+
+:verify_failed
+color 0C
+echo.
+echo   The installed files do not match the build. Build again, then run
+echo   install.cmd again.
+echo.
+pause
+exit /b 1
 
 :copy_failed
 color 0C
